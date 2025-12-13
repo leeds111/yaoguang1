@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>第一章：粉红的回忆</title>
+    <style>
+        /* =========================================
+           1. 定义颜色变量 (CSS Variables)
+           ========================================= */
+        :root {
+            --theme-color: #ff69b4; /* 初始默认：热粉色 */
+            --theme-shadow: rgba(255, 105, 180, 0.5);
+        }
+
+        /* 基础样式 */
+        @font-face { font-family: 'MyPixelFont'; src: url('pixel.ttf') format('truetype'); }
+        body { background-color: #000; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; font-family: 'MyPixelFont', 'SimHei', monospace; user-select: none; color: white; }
+        
+        /* 游戏容器 */
+        #game-container { 
+            width: 1280px; height: 720px; 
+            background-color: #111; 
+            position: absolute; 
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(1);
+            transform-origin: center center;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8); 
+            overflow: hidden; 
+            display: none; 
+        }
+
+        /* 转场黑屏遮罩层 */
+        #transition-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #000; z-index: 99999; opacity: 0; pointer-events: none;
+            transition: opacity 0.8s ease-in-out;
+        }
+        #transition-layer.active { opacity: 1; pointer-events: all; }
+        
+        /* 启动界面 */
+        #init-screen { position: absolute; top:0; left:0; width:100%; height:100%; z-index: 9999; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        
+        #init-btn { 
+            padding: 20px 40px; font-size: 30px; 
+            background: var(--theme-color); color: white; 
+            border: 2px solid #fff; cursor: pointer; font-family: inherit; margin-top: 20px; 
+            border-radius: 10px; transition: 0.2s; display: none; /* 默认隐藏 */
+        }
+        #init-btn:hover { background: #fff; color: var(--theme-color); transform: scale(1.1); }
+        
+        #loading-bar-container {
+            width: 300px; height: 10px; background: #333; margin-top: 20px; border-radius: 5px; overflow: hidden; display: block;
+        }
+        #loading-bar {
+            width: 0%; height: 100%; background: var(--theme-color); transition: width 0.3s;
+        }
+        #status-text { font-size: 20px; color: #888; margin-top: 10px; }
+
+        /* 游戏层级 */
+        #background-layer { width: 100%; height: 100%; background-size: cover; background-position: center; position: absolute; z-index: 1; transition: filter 0.5s, background-image 0.5s; }
+        #cg-layer { width: 100%; height: 100%; background-size: contain; background-repeat: no-repeat; background-position: center; background-color: rgba(0,0,0,0.85); position: absolute; z-index: 15; display: none; }
+
+        #title-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #000; z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center; display: none; }
+        #title-text-main { font-size: 70px; color: var(--theme-color); margin-bottom: 20px; text-shadow: 4px 4px 0 #333; letter-spacing: 5px; animation: fadeIn Up 1s; transition: color 1s; }
+        #title-text-sub { font-size: 24px; color: #666; margin-top: 50px; animation: blink 1.5s infinite; }
+
+        #center-text-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.6); z-index: 70; display: none;
+            flex-direction: column; justify-content: center; align-items: center;
+            padding: 50px; box-sizing: border-box;
+        }
+        #center-text-content {
+            font-size: 32px; line-height: 1.8; color: #fff; text-shadow: 2px 2px 4px #000;
+            white-space: pre-wrap; text-align: left; width: 850px; margin: 0 auto;
+        }
+        #center-next-icon { margin-top:20px; font-size:20px; color:#aaa; animation:blink 1s infinite; display:none; }
+        
+        .letterbox { position: absolute; left: 0; width: 100%; height: 0; background-color: #000; z-index: 80; transition: height 0.8s ease-in-out; }
+        #letterbox-top { top: 0; } #letterbox-bottom { bottom: 0; }
+        .cinema-mode #letterbox-top, .cinema-mode #letterbox-bottom { height: 100px; }
+
+        .char-sprite { 
+            position: absolute; bottom: 0; height: 95%; transition: all 0.3s; z-index: 10; 
+            filter: drop-shadow(0 0 10px rgba(0,0,0,0.5)); max-width: 55%; object-fit: contain; 
+        }
+        #char-left { left: -5%; } 
+        #char-right { right: 0; }
+
+        .dim { filter: brightness(0.5) grayscale(0.5); transform: scale(0.98); }
+        .active { filter: brightness(1); transform: scale(1.05); }
+
+        #dialog-box { 
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 260px; 
+            background: linear-gradient(to top, rgba(0,0,0,0.98), rgba(0,0,0,0.6)); 
+            padding: 40px 60px; box-sizing: border-box; font-size: 24px; line-height: 1.6; 
+            display: none; z-index: 20; 
+            border-top: 3px solid var(--theme-color); transition: border-color 1s; 
+        }
+        #name-tag { font-size: 32px; font-weight: bold; color: var(--theme-color); margin-bottom: 15px; text-shadow: 2px 2px 0 #000; transition: color 1s; }
+        #text-content { white-space: pre-wrap; }
+
+        #choices-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; flex-direction: column; justify-content: center; align-items: center; gap: 20px; z-index: 30; }
+        .choice-btn { 
+            width: 900px; background: rgba(20,20,20,0.95); 
+            border: 2px solid var(--theme-color); color: #ccc; padding: 20px; font-size: 22px; cursor: pointer; transition: 0.2s; text-align: left; 
+        }
+        .choice-btn:hover { background: var(--theme-color); color: #000; transform: scale(1.02); border-color: #fff; }
+
+        #ui-bar { 
+            position: absolute; top: 20px; left: 20px; z-index: 40; 
+            background: rgba(0,0,0,0.6); padding: 10px 20px; 
+            border: 1px solid var(--theme-color); border-radius: 8px; font-size: 20px; display: none; 
+            transition: border-color 1s; 
+        }
+        
+        .fx-shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-2px, 0, 0); } 20%, 80% { transform: translate3d(4px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-6px, 0, 0); } 40%, 60% { transform: translate3d(6px, 0, 0); } }
+        .fx-dark { filter: brightness(0.3) contrast(1.2); }
+        .fx-sepia { filter: sepia(0.8); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+        
+        #error-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #800; color: #fff; z-index: 10000; padding: 40px; display: none; font-size: 20px; white-space: pre-wrap; font-family: monospace; overflow: auto; }
+    </style>
+</head>
+<body>
+    <div id="error-overlay"></div>
+
+    <div id="init-screen">
+        <h1 style="color:white; margin-bottom:20px; text-shadow: 0 0 10px var(--theme-color);">第一章：粉红的回忆</h1>
+        
+        <div id="loading-bar-container">
+            <div id="loading-bar"></div>
+        </div>
+        <div id="status-text">正在初始化...</div>
+
+        <button id="init-btn" onclick="startEngine()">▶ 开始游戏</button>
+        <p style="color:#666; margin-top:20px;">(v17.0 Safe Mode & Preloader Fix)</p>
+    </div>
+
+    <div id="game-container">
+        <div id="transition-layer"></div>
+        <div id="letterbox-top" class="letterbox"></div>
+        <div id="letterbox-bottom" class="letterbox"></div>
+        <div id="title-layer">
+            <div id="title-text-main">第一章<br>粉红的回忆</div>
+            <div id="title-text-sub">- 点击屏幕开始 -</div>
+        </div>
+        <div id="game-content">
+            <div id="background-layer"></div>
+            <div id="cg-layer"></div>
+            <div id="center-text-layer">
+                <div id="center-text-content"></div>
+                <div id="center-next-icon">▼</div>
+            </div>
+            <img id="char-left" class="char-sprite" src="" onerror="this.style.display='none'">
+            <img id="char-right" class="char-sprite" src="" onerror="this.style.display='none'">
+        </div>
+        <div id="ui-bar">当前进度：<span id="progress-text">0</span>/5 关卡</div>
+        <div id="dialog-box">
+            <div id="name-tag"></div>
+            <div id="text-content"></div>
+        </div>
+        <div id="choices-container"></div>
+    </div>
+
+    <script>
+        // =========================================
+        // 🛡️ 安全保护：禁用右键和拖拽
+        // =========================================
+        document.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+        });
+
+        // 禁止拖拽图片
+        document.ondragstart = function() { return false; };
+
+        // 错误捕获
+        window.onerror = function(msg, url, line) {
+            var errDiv = document.getElementById('error-overlay');
+            errDiv.style.display = 'block';
+            errDiv.innerHTML = "<h2>❌ 游戏发生错误</h2><p>" + msg + "</p><p>Line: " + line + "</p>";
+            return false;
+        };
+
+        const AudioSys = {
+            bgmCute: new Audio('bgm_cute.mp3'),
+            bgmCool: new Audio('bgm_cool.mp3'),
+            currentBGM: null, ctx: null,
+            init: function() { 
+                try {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AC();
+                    this.bgmCute.loop=true; this.bgmCool.loop=true; 
+                    this.bgmCute.volume=0.5; this.bgmCool.volume=0.5; 
+                } catch(e) { console.log("Audio init failed", e); }
+            },
+            playMusic: function(type) {
+                if(!this.ctx) return;
+                if(type==='cute'&&this.currentBGM===this.bgmCute)return;
+                if(type==='cool'&&this.currentBGM===this.bgmCool)return;
+                if(this.currentBGM)this.currentBGM.pause();
+                if(type==='cute') this.currentBGM=this.bgmCute; else if(type==='cool') this.currentBGM=this.bgmCool;
+                this.currentBGM.play().catch(e=>{});
+            },
+            coin: function() {
+                if(!this.ctx) return; if(this.ctx.state==='suspended')this.ctx.resume();
+                const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+                o.type='sine'; o.frequency.setValueAtTime(1000, this.ctx.currentTime);
+                o.frequency.exponentialRampToValueAtTime(2000, this.ctx.currentTime + 0.1);
+                g.gain.setValueAtTime(0.3, this.ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+                o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.5);
+            },
+            playTone: function(f,t,v=0.1){ 
+                if(!this.ctx)return; 
+                if(this.ctx.state==='suspended')this.ctx.resume(); 
+                const o=this.ctx.createOscillator(),g=this.ctx.createGain(); 
+                o.type=t;o.frequency.value=f;g.gain.value=v; 
+                o.connect(g);g.connect(this.ctx.destination); 
+                o.start();o.stop(this.ctx.currentTime+0.1); 
+            },
+            click: function(){this.playTone(400,'sine')}, type: function(){this.playTone(200,'triangle')}, error: function(){this.playTone(100,'sawtooth', 0.1, 0.2)}
+        };
+
+        // --- 核心变量 ---
+        let currentSceneId = "chapter_start";
+        let isTyping = false;
+        let typeInterval;
+        let checkpoint = "s1_start";
+        let dom = {}; // 全局 dom 对象，稍后初始化
+
+        // =========================================
+        // Auto-Scale Logic
+        // =========================================
+        function resizeGame() {
+            const gameWidth = 1280; const gameHeight = 720;
+            const windowWidth = window.innerWidth; const windowHeight = window.innerHeight;
+            const scale = Math.min(windowWidth / gameWidth, windowHeight / gameHeight);
+            const container = document.getElementById('game-container');
+            if(container) { container.style.transform = `translate(-50%, -50%) scale(${scale})`; }
+        }
+        window.addEventListener('resize', resizeGame);
+
+        // =========================================
+        // Transition FX
+        // =========================================
+        function playTransition(nextId) {
+            const layer = document.getElementById('transition-layer');
+            if(!layer) { showScene(nextId); return; }
+            layer.style.opacity = '1';
+            setTimeout(() => { showScene(nextId); setTimeout(() => { layer.style.opacity = '0'; }, 100); }, 800);
+        }
+
+        function setCheckpoint(level, sceneId) {
+            if(dom.progress) dom.progress.innerText = level; 
+            checkpoint = sceneId;
+            const root = document.documentElement;
+            if (level >= 5) { root.style.setProperty('--theme-color', '#00ccff'); root.style.setProperty('--theme-shadow', 'rgba(0, 204, 255, 0.5)'); } 
+            else { root.style.setProperty('--theme-color', '#ff69b4'); root.style.setProperty('--theme-shadow', 'rgba(255, 105, 180, 0.5)'); }
+        }
+
+        // --- 剧本数据 ---
+        const Scenes = {
+            "chapter_start": { special: "title", next: "s1_start" },
+            "s1_start": { isChapterStart: true, script: function(){ setCheckpoint(1, "s1_start"); }, bg: "bg_room.png", music: "cute", left: "liu_shock.png", right: "kelu_pink_happy.png", speaker: "none", name: "旁白", text: "（场景：休息室）你揉着惺忪的睡眼，还没看清人影，就被一团粉色蕾丝糊了一脸。", next: "s1_intro" },
+            "s1_intro": { speaker: "right", name: "杨可璐（崩坏版）", text: "小杏杏~ 你终于醒啦！你看，我今天像不像这朵花花一样漂亮？🌸", fx: "shake", next: "s1_act" },
+            "s1_act": { speaker: "none", name: "旁白", text: "她甚至原地转了个圈，裙摆飞扬，却差点绊倒自己，然后顺势在地上摆了个极度做作的“无辜摔倒”姿势。", next: "s1_choice" },
+            "s1_choice": { speaker: "right", name: "杨可璐", text: "（眨巴着大眼睛看着你，似乎在等待你的搀扶和夸奖。）", choices: [ { text: "A. 【配合演出】 蹲下来摸摸她的头：“呼呼就不痛了哦~”", target: "bad_s1_a" }, { text: "B. 【生理不适】 没忍住直接做了一个干呕的动作。", target: "bad_s1_b" }, { text: "C. 【无视防御】 跨过她：“别挡路，我要去接水喝。”", target: "good_s1" } ] },
+            "bad_s1_a": { fx: "shake", name: "BAD END - 糖分过量", left: "liu_shock.png", text: "可璐兴奋地拉住你的手不放，表示要一直赖在你怀里。你彻底失去了反抗这种甜腻氛围的机会。", next: "s1_choice" },
+            "bad_s1_b": { fx: "red", left: "liu_shock.png", right: "kelu_pink_cry.png", name: "BAD END - 崩溃的偶像", text: "你的干呕深深伤害了她，她保持着摔倒的姿势大哭起来，引来了Staff围观，场面一度十分尴尬。", next: "s1_choice" },
+            "good_s1": { cg: "cg_s1.png", name: "旁白", text: "你冷漠地跨过她，仿佛她是一团空气。可璐僵在地上，保持着那个“无辜”的姿势，表情出现了一丝裂痕。", next: "s1_result" },
+            "s1_result": { bg: "bg_room.png", left: "liu_normal.png", right: "kelu_pink_shock.png", speaker: "right", name: "杨可璐", text: "“哎？剧本不是这样的啊……小杏你没看到我摔倒了吗？”\n【系统】：可璐的“甜腻值”下降了 10%。", script: () => setCheckpoint(1, "s1_result"), next: "s2_start" },
+            "s2_start": { isChapterStart: true, script: function(){ setCheckpoint(2, "s2_start"); }, right: "kelu_pink_happy.png", speaker: "none", name: "旁白", text: "可璐虽然尴尬地爬了起来，但并未死心。她拍了拍裙摆，像变魔术一样掏出了一个亮闪闪的猫耳朵发箍。", next: "s2_dialog" },
+            "s2_dialog": { speaker: "right", name: "杨可璐", text: "“小杏，你刚才一定是没睡醒！来，送你的礼物！带上它，我们就是‘粉红双煞’啦！✨”", next: "s2_choice" },
+            "s2_choice": { speaker: "none", name: "抉择点 2", text: "她拿着发箍向你的头顶逼近。在这个距离下，你会怎么做？", choices: [ { text: "A. 【严厉拒绝】 拍掉发箍：“我不要！这太丑了！”", target: "bad_s2_a" }, { text: "B. 【战术闪避】 灵活下腰躲过，假装没看见。", target: "loop_s2" }, { text: "C. 【逻辑反击】 “可璐，这发箍和你裙子色调冲突了，你是色盲吗？”", target: "good_s2" } ] },
+            "bad_s2_a": { fx: "dark", right: "kelu_pink_cry.png", name: "BAD END - 友谊的小船翻了", text: "她触发了“委屈模式”，开始怀疑你们的友情，甚至不想上台了。", next: "s2_choice" },
+            "loop_s2": { fx: "shake", name: "旁白", text: "她会一直追着你跑，直到你戴上为止...（无效，请重选）", next: "s2_choice" },
+            "good_s2": { cg: "cg_s2.png", name: "旁白", text: "这一招击中了她潜意识里的审美雷达。她停下动作，拿着发箍和裙子比对。", next: "s2_result" },
+            "s2_result": { bg: "bg_room.png", right: "kelu_pink_shock.png", speaker: "right", name: "杨可璐", text: "“哎？真的吗？难道是冷暖色调不统一……”（她开始怀疑自己的完美人设）", next: "s3_start" },
+            "s3_start": { isChapterStart: true, script: function(){ setCheckpoint(3, "s3_start"); }, bg: "bg_mirror.png", left: "liu_serious.png", right: "kelu_pink_happy.png", speaker: "right", name: "杨可璐", text: "“小杏，我们来合一下Unit曲的走位吧！我觉得这里的Rap部分太凶了，我要改成这样唱~”", next: "s3_sing" },
+            "s3_sing": { speaker: "right", name: "杨可璐", text: "（她用甜得发腻的声音唱那段本该炸裂的Rap，结尾还加了个油腻的Wink）😉", next: "s3_choice" },
+            "s3_choice": { name: "抉择点 3", text: "作为此时唯一清醒的人，你要如何打断她？", choices: [ { text: "A. 【直接嘲笑】 “救命啊，像一只喝醉的唐老鸭！”", target: "bad_s3_a" }, { text: "B. 【专业质疑】 “可璐，BPM是120，你拖音导致节奏慢了半拍。”", target: "good_s3" }, { text: "C. 【模仿大师】 学着她的样子，用更恶心的表情唱回去。", target: "bad_s3_c" } ] },
+            "bad_s3_a": { fx: "red", right: "kelu_pink_happy.png", name: "BAD END - 固执的鸭子", text: "嘲笑只会让她恼羞成怒，变得更固执。（点击重试）", next: "s3_choice" },
+            "bad_s3_c": { left: "liu_shock.png", name: "BAD END - 全员恶人", text: "你自己先吐了，且没能唤醒她。（点击重试）", next: "s3_choice" },
+            "good_s3": { cg: "cg_s3.png", name: "旁白", text: "听到“节奏慢了半拍”，她的身体本能地紧张了一下。那是多年训练刻在骨子里的肌肉记忆。她收起了那个油腻的Wink，表情出现了一瞬间的严肃。", next: "s4_start" },
+            "s4_start": { isChapterStart: true, script: function(){ setCheckpoint(4, "s4_start"); }, bg: "bg_room.png", left: "liu_normal.png", right: "kelu_pink_shock.png", speaker: "none", name: "旁白", text: "她的防线已经出现了裂痕。你需要一个强有力的物理媒介。你看到了角落里挂着的那件黑色铆钉皮夹克。", next: "s4_choice" },
+            "s4_choice": { name: "抉择点 4", text: "你会怎么把这件衣服给她？", choices: [ { text: "A. 【温柔递送】 双手捧给她：“试试这个，也许更暖和。”", target: "loop_s4" }, { text: "B. 【突袭投掷】 趁她不注意，直接把沉重的皮衣扔到她怀里。", target: "good_s4" }, { text: "C. 【放在旁边】 只是把皮衣挂在她面前显眼的地方。", target: "loop_s4_c" } ] },
+            "loop_s4": { fx: "dark", name: "杨可璐", text: "“太温柔了，不要~”（她嫌弃地推开，请重选）", next: "s4_choice" },
+            "loop_s4_c": { fx: "dark", name: "旁白", text: "无效：她现在满眼粉红，根本看不到背景板里的黑色。（请重选）", next: "s4_choice" },
+            "good_s4": { cg: "cg_s4.png", name: "旁白", text: "皮衣带着重量砸向她，她下意识地伸手接住，为了卸力，还帅气地转了个身，顺势将皮衣甩到了肩上。", next: "s4_result" },
+            "s4_result": { bg: "bg_room.png", left: "liu_shock.png", right: "kelu_cool.png", speaker: "right", name: "杨可璐", text: "（愣住）“……咦？我刚才……”", next: "s5_start" },
+            "s5_start": { isChapterStart: true, script: function(){ setCheckpoint(5, "s5_start"); }, bg: "bg_door.png", music: "cool", left: "liu_serious.png", right: "kelu_pink_shock.png", speaker: "none", name: "旁白", text: "就是现在！她手里抓着皮衣，身上却还穿着粉色洛丽塔。门外传来了急促的脚步声。", next: "s5_desc" },
+            "s5_desc": { name: "旁白", text: "如果不现在解决，一旦门被推开，那个“帅气羊驼”的人设就真的崩塌了。", next: "s5_choice" },
+            "s5_choice": { name: "抉择点 5", text: "你要抛出什么杀手锏来逼她换装？", choices: [ { text: "A. 【社死威胁】 疯狂连拍：“发到GNZ48大群！标题《我的洛丽塔梦想》！”", target: "win_end" }, { text: "B. 【动之以情】 抱住她哭：“哥求你了，变回来吧！没你我怎么活！”", target: "bad_s5_b" }, { text: "C. 【虚假情报】 “快脱！方琪开着直播进来了！全网都在看！”", target: "bad_s5_c" } ] },
+            "bad_s5_b": { fx: "dark", name: "BAD END 5 - 错误的溺爱", text: "你哭得梨花带雨，反而激发了她扭曲的保护欲。\n杨可璐：“别哭，既然你离不开我，那我要用这身‘温柔’的打扮来治愈你了。”\n结果：攻略失败，她在台上穿着粉裙子，你羞愤欲死。", next: "s5_choice" },
+            "bad_s5_c": { fx: "shake", name: "BAD END 6 - 弄巧成拙", text: "杨可璐：“直播？太好了！正好做宣发！”\n她不仅没脱，反而摆出了招财猫Pose迎接镜头。\n结果：心态彻底回不去了。", next: "s5_choice" },
+            "win_end": { cg: "cg_s5.png", fx: "shake", name: "旁白", text: "听到“发到大群”，可璐瞳孔地震。内部社死比公开处刑更可怕！", next: "win_end_2" },
+            "win_end_2": { name: "杨可璐", text: "“？！！刘欣媛你疯了？！删掉！敢发你就死定了！！”", next: "win_end_3" },
+            "win_end_3": { name: "旁白", text: "她以APM 300的手速撕掉蝴蝶结，拽下围裙，像特种兵一样火速套上皮夹克。耗时1.5秒。", next: "win_final" },
+            "win_final": { bg: "bg_room.png", right: "kelu_cool.png", left: "liu_prank.png", speaker: "right", name: "杨可璐（恢复正常）", text: "（拉好拉链，喘着粗气）“呼……照片……删了没？”", next: "win_final_2" },
+            "win_final_2": { speaker: "left", name: "刘欣媛", text: "（笑出声）“欢迎回来，帅气的可璐。”", next: "chapter_success" },
+            "chapter_success": { bg: "bg_room.png", left: "", right: "", speaker: "none", name: "系统", sfx: "coin", text: "🏆 第一章 通关成功！\n解锁图鉴：[带刺的守护骑士]\n关键道具：[黑色铆钉皮夹克] (附带“直男”属性加成)", next: "ep_start" },
+            "ep_start": { isChapterStart: true, special: "center", music: "cool", text: `第一章后日谈\n《被粉色囚禁的骑士》`, next: "ep_desc1" },
+            "ep_desc1": { special: "center", text: `时间：距离开演还有 2 小时 30 分\n地点：更衣室最深处的角落`, next: "ep_mirror_cg" },
+            "ep_mirror_cg": { cg: "cg_c1_epilogue_mirror.png", name: "旁白", text: "杨可璐背对着你，正在进行一场近乎“暴力”的换装。", next: "ep_mirror_text" },
+            "ep_mirror_text": { special: "center", text: `那件粉色裙子像融化的冰淇淋被丢在脏衣篓旁。\n她对着镜子狠狠擦掉甜腻的腮红，露出了原本清爽的素颜。\n\n杨可璐：“……呼。差点就被淹死了。”`, next: "ep_mirror_text_2" },
+            "ep_mirror_text_2": { special: "center", text: `“穿上那条裙子，我就像是流水线上的标准人偶。\n如果我也变成了那样，Team G还需要一个叫‘杨可璐’的人吗？”\n\n她扣紧皮夹克的金属扣，仿佛贴上了“防伪标识”。`, next: "ep_mirror_text_3" },
+            "ep_mirror_text_3": { special: "center", text: `“还是这个好。虽然有点扎手，但这才是我的皮。\n独一无二的羊驼皮。”`, next: "ep_turn" },
+            "ep_turn": { special: "center", text: `她转过身，看到了身后脸色发白的你。\n她本能地想走过去抱抱你，但一股羞耻感涌上心头。\n\n（不行，太肉麻了！我是帅气担当啊！）`, next: "ep_awkward" },
+            "ep_awkward": { bg: "bg_room.png", right: "kelu_cool.png", speaker: "right", name: "杨可璐", text: "（眼神躲闪）“……咳，别用这种眼神看我。怪别扭的。我这不是回来了吗。”", next: "ep_explain" },
+            "ep_explain": { speaker: "right", name: "杨可璐", text: "“我也知道我嘴笨，学不来甜妹撒娇。那种软绵绵的安慰，我自己都要起鸡皮疙瘩。”", next: "ep_wall_cg" },
+            "ep_wall_cg": { cg: "cg_c1_epilogue_wall.png", name: "旁白", text: "她往前跨了一步，像一堵墙一样挡在了你和更衣室大门之间。", next: "ep_wall_text" },
+            "ep_wall_text": { special: "center", text: `杨可璐：\n“所以我只能穿上这个。这衣服硬，带刺，看着不好惹。\n只要我穿着这身‘荆棘’站在前面，就没有什么东西能越过我去伤害你。”`, next: "ep_wall_text_2" },
+            "ep_wall_text_2": { special: "center", text: `“这就是我表达……那个……‘关心’的方式。\n你懂就行。”\n\n说到最后，声音变小了。`, next: "ep_final_action" },
+            "ep_final_action": { bg: "bg_room.png", right: "kelu_cool.png", speaker: "none", name: "旁白", text: "她走过来，用那只带着皮手套的手，轻轻弹了一下你的脑门——就像平时那样，带着一点点痛，但无比真实。", next: "ep_final_dialog" },
+            "ep_final_dialog": { speaker: "right", name: "杨可璐", text: "“走了，小杏。那个粉色的噩梦已经醒了。现在，该去叫醒其他人了。”", next: "ep_final_dialog_2" },
+            "ep_final_dialog_2": { speaker: "right", name: "杨可璐", text: "“谁敢拦路，我就用这身荆棘撞飞他。”", next: "ep_ending_narration" },
+            "ep_ending_narration": { special: "center", text: `她大步走在前面，皮衣上的铆钉在灯光下闪闪发亮。\n那不再是拒人千里的刺，而是Team G最让人安心的防线。\n\n她的“直男”不是迟钝，是她独有的、笨拙的深情。`, next: "chapter_end_final" },
+            "chapter_end_final": { name: "系统", text: "第一章 后日谈结束。\n(第一章 · 完)", next: "teaser_sound" },
+            "teaser_sound": { special: "center", text: `然而，这份安心甚至没能维持三秒钟。\n\n“嘶——啦——！”\n\n一声尖锐刺耳的撕裂声，从更衣室最深处的阴影里传了出来。\n紧接着，是一阵令人牙酸的、重物被摔碎的闷响。`, next: "teaser_visual" },
+            "teaser_visual": { special: "center", text: `那不是像杨可璐那样大吵大闹的宣泄，而是一种极度压抑、却又歇斯底里的毁灭。\n空气中弥漫着一股比刚才还要危险的低气压。\n\n你惊恐地回头。`, next: "teaser_shadow" },
+            "teaser_shadow": { special: "center", text: `在那堆满演出物资的角落里，一个平日里最不可能失控的身影，正背对着你们，颤抖着举起了双手……`, next: "teaser_end" },
+            "teaser_end": { name: "系统", text: "新的危机，已在阴影中爆发。\n\n【预告】第二章：《易碎的完美主义》", next: "to_next_chapter" },
+            "to_next_chapter": { name: "系统", text: "（第一章体验结束）", script: function(){ alert("第一章 结束！\n请游玩第二章！"); } }
+        };
+
+        // =========================================
+        // 🚀 PRELOADER (Netlify 优化核心)
+        // =========================================
+        function startPreloading() {
+            const assetsToLoad = {
+                images: new Set(),
+                audio: ['bgm_cute.mp3', 'bgm_cool.mp3']
+            };
+
+            // 1. 扫描所有图片资源
+            Object.values(Scenes).forEach(scene => {
+                if(scene.bg) assetsToLoad.images.add(scene.bg);
+                if(scene.cg) assetsToLoad.images.add(scene.cg);
+                if(scene.left) assetsToLoad.images.add(scene.left);
+                if(scene.right) assetsToLoad.images.add(scene.right);
+            });
+
+            const imageArray = Array.from(assetsToLoad.images);
+            const totalAssets = imageArray.length + assetsToLoad.audio.length;
+            let loadedCount = 0;
+
+            function updateProgress() {
+                loadedCount++;
+                const percent = Math.floor((loadedCount / totalAssets) * 100);
+                
+                // 使用 getElementById 确保安全
+                const loadingBar = document.getElementById('loading-bar');
+                const statusText = document.getElementById('status-text');
+                const btn = document.getElementById('init-btn');
+                const loadingContainer = document.getElementById('loading-bar-container');
+
+                if(loadingBar) loadingBar.style.width = percent + "%";
+                if(statusText) statusText.innerText = `正在加载资源... ${percent}%`;
+
+                if (loadedCount >= totalAssets) {
+                    setTimeout(() => {
+                        if(statusText) statusText.innerText = "资源加载完毕！";
+                        if(loadingContainer) loadingContainer.style.display = "none";
+                        if(btn) {
+                            btn.style.display = "block";
+                            btn.classList.add("fx-shake");
+                        }
+                    }, 500);
+                }
+            }
+
+            if(totalAssets === 0) { updateProgress(); return; }
+
+            imageArray.forEach(src => {
+                const img = new Image();
+                img.onload = updateProgress;
+                img.onerror = () => { console.warn("Failed to load:", src); updateProgress(); };
+                img.src = src;
+            });
+
+            assetsToLoad.audio.forEach(src => {
+                const audio = new Audio();
+                audio.addEventListener('canplaythrough', updateProgress, { once: true });
+                audio.addEventListener('error', () => { console.warn("Audio failed:", src); updateProgress(); }, { once: true });
+                audio.src = src;
+                audio.load();
+            });
+        }
+
+        window.onload = function() {
+            // 初始化全局 DOM 对象
+            dom = { 
+                dialog: document.getElementById('dialog-box'), text: document.getElementById('text-content'), name: document.getElementById('name-tag'), 
+                bg: document.getElementById('background-layer'), cg: document.getElementById('cg-layer'), 
+                centerTextLayer: document.getElementById('center-text-layer'), centerTextContent: document.getElementById('center-text-content'),
+                centerNext: document.getElementById('center-next-icon'),
+                content: document.getElementById('game-content'), left: document.getElementById('char-left'), right: document.getElementById('char-right'), 
+                choices: document.getElementById('choices-container'), progress: document.getElementById('progress-text'), 
+                titleLayer: document.getElementById('title-layer'), titleText: document.getElementById('title-text-main'), ui: document.getElementById('ui-bar'),
+                letterboxTop: document.getElementById('letterbox-top'), letterboxBottom: document.getElementById('letterbox-bottom'),
+                container: document.getElementById('game-container'), initScreen: document.getElementById('init-screen'), status: document.getElementById('status-text'), 
+                btn: document.getElementById('init-btn'), loadingBar: document.getElementById('loading-bar'), loadingContainer: document.getElementById('loading-bar-container')
+            };
+
+            resizeGame();
+            startPreloading(); // 启动预加载
+        };
+
+        function startEngine() {
+            dom.initScreen.style.display = 'none';
+            dom.container.style.display = 'block';
+            resizeGame(); 
+            AudioSys.init();
+            showScene("chapter_start");
+        }
+
+        function triggerFX(type) {
+            dom.content.classList.remove('fx-shake','fx-dark','fx-sepia'); dom.bg.classList.remove('fx-dark','fx-sepia');
+            if(type==='shake'){ dom.content.classList.add('fx-shake'); AudioSys.error(); setTimeout(()=>dom.content.classList.remove('fx-shake'),500); }
+            else if(type==='dark'){ dom.bg.classList.add('fx-dark'); AudioSys.error(); }
+            else if(type==='sepia'){ dom.bg.classList.add('fx-sepia'); }
+        }
+
+        function showScene(sceneId) {
+            const scene = Scenes[sceneId]; currentSceneId = sceneId;
+            
+            if (scene.special === "title") { dom.titleLayer.style.display = "flex"; dom.ui.style.display = "none"; dom.dialog.style.display = "none"; dom.choices.style.display = "none"; dom.centerTextLayer.style.display = "none"; return; } else { dom.titleLayer.style.display = "none"; dom.ui.style.display = "block"; }
+
+            if(scene.music) AudioSys.playMusic(scene.music);
+            if(scene.fx) triggerFX(scene.fx); else if(sceneId.indexOf('bad')===-1) dom.bg.classList.remove('fx-dark','fx-sepia');
+            if(scene.sfx && AudioSys[scene.sfx]) AudioSys[scene.sfx]();
+
+            if (scene.special === "center") {
+                dom.centerTextLayer.style.display = "flex";
+                dom.centerTextContent.innerHTML = ""; 
+                dom.centerNext.style.display = "none";
+                
+                // 遮幅逻辑
+                if (scene.letterbox === false) {
+                    dom.letterboxTop.style.height = "0"; dom.letterboxBottom.style.height = "0";
+                } else {
+                    dom.letterboxTop.style.height = "100px"; dom.letterboxBottom.style.height = "100px";
+                }
+
+                dom.dialog.style.display = "none"; dom.choices.style.display = "none";
+                dom.left.style.display = "none"; dom.right.style.display = "none"; dom.cg.style.display = "none";
+                if(scene.bg) dom.bg.style.backgroundImage = `url('${scene.bg}')`;
+                
+                isTyping = true; let i = 0; clearInterval(typeInterval);
+                typeInterval = setInterval(() => {
+                    let char = scene.text[i];
+                    dom.centerTextContent.innerHTML += char;
+                    if (i % 2 === 0) AudioSys.type();
+                    i++;
+                    if (i >= scene.text.length) { clearInterval(typeInterval); isTyping = false; dom.centerNext.style.display = "block"; }
+                }, 50);
+                return;
+            } else {
+                dom.centerTextLayer.style.display = "none";
+                dom.letterboxTop.style.height = "0"; dom.letterboxBottom.style.height = "0";
+            }
+
+            if(scene.cg) {
+                dom.cg.style.backgroundImage = `url('${scene.cg}')`; dom.cg.style.display='block'; dom.left.style.display='none'; dom.right.style.display='none';
+            } else {
+                dom.cg.style.display='none';
+                if(scene.bg) dom.bg.style.backgroundImage = `url('${scene.bg}')`;
+                
+                if(typeof scene.left !== 'undefined'){ dom.left.src=scene.left; dom.left.style.display = scene.left ? 'block' : 'none'; }
+                if(typeof scene.right !== 'undefined'){ dom.right.src=scene.right; dom.right.style.display = scene.right ? 'block' : 'none'; }
+
+                if(scene.speaker==='left'){ dom.left.className='char-sprite active'; dom.right.className='char-sprite dim'; dom.left.style.zIndex=12; dom.right.style.zIndex=10; }
+                else if(scene.speaker==='right'){ dom.left.className='char-sprite dim'; dom.right.className='char-sprite active'; dom.right.style.zIndex=12; dom.left.style.zIndex=10; }
+                else { dom.left.className='char-sprite active'; dom.right.className='char-sprite active'; }
+            }
+            if(scene.script) scene.script();
+            dom.choices.style.display='none'; dom.dialog.style.display='block'; dom.name.innerText=scene.name||''; dom.text.innerHTML='';
+            isTyping=true; let i=0; clearInterval(typeInterval);
+            typeInterval = setInterval(()=>{ dom.text.innerHTML+=scene.text[i]; if(i%2===0) AudioSys.type(); i++; if(i>=scene.text.length){ clearInterval(typeInterval); isTyping=false; if(scene.choices)renderChoices(scene.choices); } },30);
+        }
+
+        function renderChoices(choices) { dom.choices.innerHTML=""; dom.choices.style.display="flex"; choices.forEach(c=>{ const btn=document.createElement("div"); btn.className="choice-btn"; btn.innerText=c.text; btn.onclick=(e)=>{ e.stopPropagation(); AudioSys.click(); showScene(c.target); }; dom.choices.appendChild(btn); }); }
+
+        document.getElementById('game-container').addEventListener('click', () => { 
+            const scene = Scenes[currentSceneId]; 
+            
+            // 如果正在打字，点击则瞬间完成
+            if(isTyping) {
+                clearInterval(typeInterval); 
+                if (scene.special === "center") {
+                    dom.centerTextContent.innerHTML = scene.text;
+                    dom.centerNext.style.display = "block";
+                } else {
+                    dom.text.innerHTML = scene.text;
+                    if(scene.choices) renderChoices(scene.choices);
+                }
+                isTyping = false;
+                return;
+            }
+
+            if (scene.special === "title") { AudioSys.click(); showScene(scene.next); return; } 
+            
+            const handleNext = (nextId) => {
+                AudioSys.click();
+                if (Scenes[nextId] && Scenes[nextId].isChapterStart) { playTransition(nextId); } else { showScene(nextId); }
+            };
+
+            if (scene.special === "center") {
+                handleNext(scene.next);
+                return;
+            }
+            
+            if(!scene.choices && scene.next){ handleNext(scene.next); } 
+        });
+    </script>
+</body>
+</html>
